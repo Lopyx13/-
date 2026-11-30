@@ -1,0 +1,67 @@
+name: Build Chess Overlay APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build >100MB signed APK
+        run: |
+          set -e
+          BUILD_TOOLS=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
+          PLATFORM=$(ls "$ANDROID_HOME/platforms" | sort -V | tail -n 1)
+          BT="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          PJ="$ANDROID_HOME/platforms/$PLATFORM/android.jar"
+
+          mkdir -p build/gen build/classes build/dex build/assets
+          dd if=/dev/urandom of=build/assets/cache.bin bs=1M count=105
+
+          "$BT/aapt2" link -o build/linked.apk \
+            -I "$PJ" \
+            --manifest AndroidManifest.xml \
+            --min-sdk-version 24 \
+            --target-sdk-version 33 \
+            --java build/gen \
+            -A build/assets
+
+          javac -source 11 -target 11 -cp "$PJ" -d build/classes \
+            $(find src build/gen -name "*.java" 2>/dev/null)
+          "$BT/d8" --dex --output build/dex $(find build/classes -name "*.class")
+
+          cp build/linked.apk build/unaligned.apk
+          (cd build/dex && zip -j ../unaligned.apk classes.dex)
+          "$BT/zipalign" -p -f 4 build/unaligned.apk build/aligned.apk
+
+          keytool -genkeypair -v -keystore build/debug.keystore \
+            -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+          "$BT/apksigner" sign --ks build/debug.keystore \
+            --ks-pass pass:android --key-pass pass:android \
+            --out build/chess-overlay.apk build/aligned.apk
+
+          "$BT/apksigner" verify --verbose build/chess-overlay.apk
+          ls -lh build/chess-overlay.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chess-overlay-apk
+          path: build/chess-overlay.apk
