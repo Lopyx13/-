@@ -18,14 +18,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Build >100MB signed APK
         run: |
           set -euo pipefail
-          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1)
-          PJ=$(find "$ANDROID_HOME/platforms" -name "android.jar" | sort -V | tail -n 1)
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BT=$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1)
+          PJ=$(find "$SDK/platforms" -name "android.jar" | sort -V | tail -n 1)
+
+          echo "Using build-tools: $BT"
+          echo "Using platform: $PJ"
 
           rm -rf build
           mkdir -p build/gen build/classes build/dex build/assets
