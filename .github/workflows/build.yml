@@ -23,14 +23,13 @@ jobs:
 
       - name: Build >100MB signed APK
         run: |
-          set -e
-          BUILD_TOOLS=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
-          PLATFORM=$(ls "$ANDROID_HOME/platforms" | sort -V | tail -n 1)
-          BT="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
-          PJ="$ANDROID_HOME/platforms/$PLATFORM/android.jar"
+          set -euo pipefail
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1)
+          PJ=$(find "$ANDROID_HOME/platforms" -name "android.jar" | sort -V | tail -n 1)
 
+          rm -rf build
           mkdir -p build/gen build/classes build/dex build/assets
-          dd if=/dev/urandom of=build/assets/cache.bin bs=1M count=105
+          dd if=/dev/urandom of=build/assets/cache.bin bs=1M count=105 status=none
 
           "$BT/aapt2" link -o build/linked.apk \
             -I "$PJ" \
@@ -40,12 +39,11 @@ jobs:
             --java build/gen \
             -A build/assets
 
-          javac -source 11 -target 11 -cp "$PJ" -d build/classes \
-            $(find src build/gen -name "*.java" 2>/dev/null)
+          javac -source 11 -target 11 -cp "$PJ" -d build/classes $(find src build/gen -name "*.java")
           "$BT/d8" --dex --output build/dex $(find build/classes -name "*.class")
 
           cp build/linked.apk build/unaligned.apk
-          (cd build/dex && zip -j ../unaligned.apk classes.dex)
+          zip -j build/unaligned.apk build/dex/classes.dex
           "$BT/zipalign" -p -f 4 build/unaligned.apk build/aligned.apk
 
           keytool -genkeypair -v -keystore build/debug.keystore \
