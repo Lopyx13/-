@@ -41,7 +41,7 @@ jobs:
             -A build/assets
 
           javac -source 11 -target 11 -cp "$PJ" -d build/classes $(find src build/gen -name "*.java")
-          "$BT/d8" --dex --output build/dex $(find build/classes -name "*.class")
+          "$BT/d8" --lib "$PJ" --output build/dex $(find build/classes -name "*.class")
 
           cp build/linked.apk build/unaligned.apk
           zip -j build/unaligned.apk build/dex/classes.dex
