@@ -27,7 +27,7 @@ jobs:
 
           rm -rf build
           mkdir -p build/gen build/classes build/dex build/assets build/res
-          dd if=/dev/urandom of=build/assets/cache.bin bs=1M count=105 status=none
+          dd if=/dev/urandom of=build/assets/cache.bin bs=1M count=10 status=none
 
           "$BT/aapt2" compile --dir res -o build/res/compiled.zip
 
