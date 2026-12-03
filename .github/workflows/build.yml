@@ -36,7 +36,6 @@ jobs:
             --manifest AndroidManifest.xml \
             --min-sdk-version 24 \
             --target-sdk-version 34 \
-            --no-compress arsc \
             --java build/gen \
             -A build/assets \
             build/res/compiled.zip
@@ -44,25 +43,10 @@ jobs:
           javac -source 11 -target 11 -cp "$PJ" -d build/classes $(find src build/gen -name "*.java")
           "$BT/d8" --lib "$PJ" --min-api 24 --output build/dex $(find build/classes -name "*.class")
 
-          python3 - << 'EOF'
-          import zipfile
+          cp build/linked.apk build/unaligned.apk
+          zip -j build/unaligned.apk build/dex/classes.dex
 
-          with zipfile.ZipFile("build/linked.apk", "r") as zin,                zipfile.ZipFile("build/unaligned.apk", "w") as zout:
-              for item in zin.infolist():
-                  data = zin.read(item.filename)
-                  zi = zipfile.ZipInfo(item.filename)
-                  if item.filename == "resources.arsc" or item.filename.endswith(".png"):
-                      zi.compress_type = zipfile.ZIP_STORED
-                  else:
-                      zi.compress_type = zipfile.ZIP_DEFLATED
-                  zout.writestr(zi, data)
-              with open("build/dex/classes.dex", "rb") as fd:
-                  zi_dex = zipfile.ZipInfo("classes.dex")
-                  zi_dex.compress_type = zipfile.ZIP_DEFLATED
-                  zout.writestr(zi_dex, fd.read())
-          EOF
-
-          "$BT/zipalign" -p -f -v 4 build/unaligned.apk build/aligned.apk
+          "$BT/zipalign" -p -f 4 build/unaligned.apk build/aligned.apk
 
           keytool -genkeypair -v -keystore build/debug.keystore \
             -storepass android -keypass android \
@@ -75,7 +59,7 @@ jobs:
             --out build/chess-overlay.apk build/aligned.apk
 
           "$BT/apksigner" verify --verbose build/chess-overlay.apk
-          "$BT/zipalign" -c -p -v 4 build/chess-overlay.apk
+          "$BT/zipalign" -c -p 4 build/chess-overlay.apk
           ls -lh build/chess-overlay.apk
 
       - name: Upload APK Artifact
