@@ -26,7 +26,7 @@ jobs:
           PJ=$(find "$SDK/platforms" -name "android.jar" | sort -V | tail -n 1)
 
           rm -rf build
-          mkdir -p build/gen build/classes build/dex build/assets build/res build/rawapk
+          mkdir -p build/gen build/classes build/dex build/assets build/res
           dd if=/dev/urandom of=build/assets/cache.bin bs=1M count=105 status=none
 
           "$BT/aapt2" compile --dir res -o build/res/compiled.zip
@@ -43,27 +43,10 @@ jobs:
           javac -source 11 -target 11 -cp "$PJ" -d build/classes $(find src build/gen -name "*.java")
           "$BT/d8" --lib "$PJ" --min-api 24 --output build/dex $(find build/classes -name "*.class")
 
-          unzip -q build/linked.apk -d build/rawapk
-          cp build/dex/classes.dex build/rawapk/classes.dex
+          cp build/linked.apk build/unaligned.apk
+          zip -j build/unaligned.apk build/dex/classes.dex
 
-          python3 - << 'EOF'
-          import os, zipfile
-
-          with zipfile.ZipFile("build/repacked.apk", "w") as zf:
-              for root, _, files in os.walk("build/rawapk"):
-                  for fn in sorted(files):
-                      full = os.path.join(root, fn)
-                      rel = os.path.relpath(full, "build/rawapk").replace("\\", "/")
-                      zi = zipfile.ZipInfo(rel)
-                      if rel == "resources.arsc":
-                          zi.compress_type = zipfile.ZIP_STORED
-                      else:
-                          zi.compress_type = zipfile.ZIP_DEFLATED
-                      with open(full, "rb") as f:
-                          zf.writestr(zi, f.read())
-          EOF
-
-          "$BT/zipalign" -p -f 4 build/repacked.apk build/aligned.apk
+          "$BT/zipalign" -p -f 4 build/unaligned.apk build/aligned.apk
 
           keytool -genkeypair -v -keystore build/debug.keystore \
             -storepass android -keypass android \
@@ -72,6 +55,7 @@ jobs:
 
           "$BT/apksigner" sign --ks build/debug.keystore \
             --ks-pass pass:android --key-pass pass:android \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled false \
             --out build/chess-overlay.apk build/aligned.apk
 
           "$BT/apksigner" verify --verbose build/chess-overlay.apk
